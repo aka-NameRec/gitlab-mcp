@@ -1,0 +1,4 @@
+[gitlab]
+profiles = [
+  { base_url = "https://git.devcats.kg", token = "replace-with-token" }
+]
