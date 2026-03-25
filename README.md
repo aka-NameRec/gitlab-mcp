@@ -1,6 +1,16 @@
 # gitlab-mcp
 
-Focused MCP server for GitLab merge request review workflows across multiple GitLab profiles.
+Lightweight MCP server for GitLab-centric code review workflows.
+
+This project is intentionally narrow. It is designed for agents such as Codex, Cursor, and similar MCP-capable tools that need a compact integration focused on:
+- merge request review by URL;
+- reading merge request metadata, discussions, and pipelines;
+- posting top-level review comments back to the merge request;
+- researching the codebase in the context of an active review.
+
+The server talks directly to the GitLab REST API. It does not require `glab`, and it resolves the target GitLab profile from the merge request URL.
+
+## Tooling Scope
 
 Current tools:
 - `parse_merge_request_url`
@@ -10,21 +20,34 @@ Current tools:
 - `add_merge_request_note`
 - `get_merge_request_pipelines`
 
-## Why this server exists
+## Why This Exists
 
-This project is intentionally narrow. It targets three workflows:
-- ask Codex to review a merge request by URL;
-- publish review results as a separate top-level merge request comment;
-- read colleagues' review comments and propose code changes locally.
+General-purpose enterprise MCP servers are often too broad for review sessions. `gitlab-mcp` stays lightweight on purpose:
+- focused on code review instead of full GitLab administration;
+- compact payloads so an agent can reason over the response without wasting context;
+- practical for repository investigation during review;
+- limited write access: create a top-level merge request note when review output is ready.
 
-It talks directly to the GitLab REST API. It does not require `glab`, and it resolves the target GitLab profile from the merge request URL.
+If you want an agent to read a merge request, inspect discussions, examine changed files, and publish a review summary, this server is the intended integration point.
 
 ## Requirements
 
 - Python 3.13+
 - `uv`
-- A GitLab token with `api` scope
-- Network access to your self-managed GitLab instance
+- a GitLab token with `api` scope
+- network access to your GitLab instance
+
+## Version
+
+- Current version: `0.1`
+- Release date: `2026-03-26`
+
+The CLI also exposes version output:
+
+```bash
+uv run gitlab-mcp --version
+uv run gitlab-mcp -v
+```
 
 ## Configuration
 
@@ -55,36 +78,78 @@ Profile fields:
 - `token` required
 - `name` optional; defaults to `base_url`
 - `auth_type` optional: `private_token` or `bearer`
-- `verify_tls` optional: defaults to `true`
+- `verify_tls` optional; defaults to `true`
 - `ca_bundle_path` optional
 - `timeout_seconds` optional
 
-## Local run
+## Local Run
 
 ```bash
 uv run gitlab-mcp
 ```
 
-The server uses stdio transport by default, which is what Codex expects for a local MCP server.
+The server uses stdio transport by default, which is the expected transport for a local MCP server in agent environments.
 
-## Add To Codex
+## Install From GitHub URL
 
-From this project directory:
+Repository URL:
 
-```bash
-codex mcp add gitlab-review -- uv --directory /home/shtirliz/workspace/myself/experiments/gitlab-mcp run gitlab-mcp
+```text
+git@github.com:aka-NameRec/gitlab-mcp.git
 ```
 
-Then restart Codex and confirm the server is visible:
+Minimal local install:
 
 ```bash
-codex mcp get gitlab-review --json
+git clone git@github.com:aka-NameRec/gitlab-mcp.git
+cd gitlab-mcp
+uv sync
 ```
+
+After that, register the server in your agent client using the repository directory as the working directory.
+
+Codex example:
+
+```bash
+codex mcp add gitlab-review -- uv --directory /absolute/path/to/gitlab-mcp run gitlab-mcp
+```
+
+Cursor example:
+
+```json
+{
+  "mcpServers": {
+    "gitlab-review": {
+      "command": "uv",
+      "args": [
+        "--directory",
+        "/absolute/path/to/gitlab-mcp",
+        "run",
+        "gitlab-mcp"
+      ]
+    }
+  }
+}
+```
+
+## Intended Agent UX
+
+This repository is meant to be easy to install from a GitHub URL. A higher-level installer or agent can implement a flow like:
+
+1. Clone the repository from GitHub.
+2. Run `uv sync` in the cloned directory.
+3. Register the MCP server with:
+
+```bash
+uv --directory /absolute/path/to/gitlab-mcp run gitlab-mcp
+```
+
+That makes requests such as `install MCP server git@github.com:aka-NameRec/gitlab-mcp.git` straightforward to automate in Codex, Cursor, or similar agents.
 
 ## Notes
 
 - The server resolves the target profile from the merge request URL host.
-- Short merge request references like `!123` are intentionally unsupported.
+- Short merge request references such as `!123` are intentionally unsupported.
 - Configuration errors are raised as user-facing tool errors with actionable messages.
 - `add_merge_request_note` posts a top-level comment, not an inline diff discussion.
-- The diff tool trims oversized patches so Codex gets bounded payloads for review.
+- The diff tool trims oversized patches so the agent receives bounded review payloads.
